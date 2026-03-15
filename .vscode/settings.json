@@ -1,0 +1,16 @@
+{
+  // Use the installed TypeScript version from node_modules
+  "typescript.tsdk": "./node_modules/typescript/lib",
+  "eslint.validate": ["typescript", "javascript"],
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "workbench.iconTheme": "material-icon-theme",
+  "material-icon-theme.activeIconPack": "nest",
+  "[prisma]": {
+    "editor.defaultFormatter": "Prisma.prisma"
+  },
+  "js/ts.tsdk.path": "./node_modules/typescript/lib"
+}

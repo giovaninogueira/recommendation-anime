@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Anime Recommender</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0f0f13;
+      color: #e0e0e0;
+      font-family: 'Segoe UI', sans-serif;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 20px;
+    }
+
+    /* ── layout principal: 2 colunas ── */
+    .layout {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    /* ── coluna esquerda: treino ── */
+    .col-left {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ── coluna direita: usuário + animes + recomendações ── */
+    .col-right {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── card genérico ── */
+    .card {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #aaa;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #2a2a3a;
+    }
+
+    /* ── stats ── */
+    .stats {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .stat {
+      flex: 1;
+      background: #0f0f13;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      padding: 10px 14px;
+      min-width: 80px;
+    }
+
+    .stat-label {
+      font-size: 0.65rem;
+      color: #555;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+
+    .stat-value { font-size: 1.3rem; font-weight: 700; color: #fff; }
+    .stat-value.loss  { color: #f87171; }
+    .stat-value.acc   { color: #34d399; }
+    .stat-value.batch { color: #60a5fa; }
+
+    /* ── chart cards ── */
+    .chart-card {
+      background: #0f0f13;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .chart-label {
+      font-size: 0.7rem;
+      color: #555;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 8px;
+    }
+
+    .train-actions { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+
+    #status { font-size: 0.8rem; color: #555; }
+    #status.running { color: #fbbf24; }
+    #status.done    { color: #34d399; }
+
+    /* ── inputs / select / button ── */
+    input, select {
+      background: #0f0f13;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      color: #e0e0e0;
+      font-size: 0.875rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+    }
+
+    input:focus, select:focus { border-color: #6366f1; }
+
+    button {
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 18px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+
+    button:hover    { background: #4f46e5; }
+    button:disabled { background: #3a3a4a; cursor: not-allowed; }
+
+    button.danger {
+      background: transparent;
+      color: #666;
+      padding: 4px 8px;
+      font-size: 1rem;
+      border-radius: 6px;
+    }
+    button.danger:hover { background: #2a1a1a; color: #f87171; }
+
+    /* ── usuário ── */
+    .user-form { display: flex; gap: 10px; }
+    .user-form input { flex: 1; }
+
+    .user-info {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      margin-top: 12px;
+      padding: 12px 14px;
+      background: #0f0f13;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+    }
+    .user-info.visible { display: flex; }
+
+    .user-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: #6366f1;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 0.95rem; color: #fff; flex-shrink: 0;
+    }
+
+    .user-name { font-weight: 600; color: #fff; font-size: 0.9rem; }
+    .user-id   { font-size: 0.75rem; color: #555; }
+
+    /* ── busca de animes ── */
+    .anime-search-row { display: flex; gap: 10px; }
+    .anime-search-row input  { flex: 1; }
+    .anime-search-row select { width: 90px; flex-shrink: 0; }
+
+    /* dropdown de resultados de busca */
+    .search-wrapper { position: relative; flex: 1; }
+
+    .search-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0; right: 0;
+      background: #1e1e2e;
+      border: 1px solid #3a3a4a;
+      border-radius: 8px;
+      z-index: 100;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .search-dropdown.open { display: block; }
+
+    .search-item {
+      padding: 10px 14px;
+      cursor: pointer;
+      font-size: 0.875rem;
+      border-bottom: 1px solid #2a2a3a;
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: #2a2a3a; }
+    .search-item-genre { font-size: 0.72rem; color: #666; margin-top: 2px; }
+
+    /* ── lista de animes assistidos ── */
+    .anime-list {
+      display: flex; flex-direction: column; gap: 6px;
+      max-height: 260px; overflow-y: auto;
+      margin-top: 12px;
+    }
+
+    .anime-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 12px;
+      background: #0f0f13;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+    }
+
+    .anime-item-name  { flex: 1; font-size: 0.85rem; color: #e0e0e0; }
+    .anime-item-genre { font-size: 0.7rem; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+    .anime-item-rating {
+      font-size: 0.78rem; font-weight: 700; color: #fbbf24;
+      background: #2a2a1a; border-radius: 6px; padding: 2px 8px;
+    }
+
+    .empty-list {
+      text-align: center; color: #444; font-size: 0.8rem; padding: 24px;
+    }
+
+    /* ── recomendações ── */
+    .recommend-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+
+    .recommend-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 14px;
+      background: #0f0f13;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+    }
+
+    .rec-rank {
+      font-size: 0.9rem; font-weight: 700; color: #6366f1;
+      min-width: 24px; text-align: center;
+    }
+
+    .rec-name { flex: 1; font-size: 0.875rem; color: #e0e0e0; font-weight: 600; }
+    .rec-genre { font-size: 0.72rem; color: #666; margin-top: 2px; }
+
+    .rec-score {
+      font-size: 0.78rem; font-weight: 700; color: #34d399;
+      background: #0f2a1a; border-radius: 6px; padding: 2px 8px;
+    }
+
+    .rec-rating {
+      font-size: 0.72rem; color: #888;
+    }
+
+    .recommend-placeholder {
+      text-align: center; color: #444; font-size: 0.8rem; padding: 32px;
+      border: 1px dashed #2a2a3a; border-radius: 10px;
+    }
+
+    .loading { text-align: center; color: #6366f1; font-size: 0.85rem; padding: 24px; }
+  </style>
+</head>
+<body>
+
+  <h1>🎌 Anime Recommender</h1>
+
+  <div class="layout">
+
+    <!-- ════════════════════════════════
+         COLUNA ESQUERDA — TREINO
+    ════════════════════════════════ -->
+    <div class="col-left">
+      <div class="card">
+        <div class="section-title">🧠 Treino da rede neural</div>
+
+        <div class="stats">
+          <div class="stat"><div class="stat-label">Loss</div><div class="stat-value loss" id="val-loss">—</div></div>
+          <div class="stat"><div class="stat-label">Accuracy</div><div class="stat-value acc" id="val-acc">—</div></div>
+          <div class="stat"><div class="stat-label">Batch</div><div class="stat-value batch" id="val-batch">—</div></div>
+          <div class="stat"><div class="stat-label">Epoch</div><div class="stat-value" id="val-epoch">—</div></div>
+        </div>
+
+        <div class="chart-card" style="margin-bottom: 10px;">
+          <div class="chart-label">📉 Loss</div>
+          <canvas id="chart-loss"></canvas>
+        </div>
+
+        <div class="chart-card" style="margin-bottom: 12px;">
+          <div class="chart-label">📈 Accuracy</div>
+          <canvas id="chart-acc"></canvas>
+        </div>
+
+        <div class="train-actions">
+          <button id="btn-start" onclick="startTraining()">Iniciar Treino</button>
+          <span id="status">Aguardando...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════
+         COLUNA DIREITA — USUÁRIO + ANIMES + RECOMENDAÇÕES
+    ════════════════════════════════ -->
+    <div class="col-right">
+
+      <!-- Usuário -->
+      <div class="card">
+        <div class="section-title">👤 Usuário</div>
+        <div class="user-form">
+          <input id="input-name" type="text" placeholder="Digite seu nome..." />
+          <button onclick="createUser()">Cadastrar</button>
+        </div>
+        <div class="user-info" id="user-info">
+          <div class="user-avatar" id="user-avatar">?</div>
+          <div>
+            <div class="user-name" id="user-name">—</div>
+            <div class="user-id"  id="user-id">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Animes assistidos -->
+      <div class="card">
+        <div class="section-title">🎌 Animes que já assisti</div>
+
+        <div class="anime-search-row">
+          <div class="search-wrapper">
+            <input id="input-anime" type="text" placeholder="Buscar anime pelo nome..."
+              autocomplete="off" oninput="onSearchInput(this.value)" />
+            <div class="search-dropdown" id="search-dropdown"></div>
+          </div>
+          <select id="input-rating">
+            <option value="10">10 ⭐</option>
+            <option value="9">9 ⭐</option>
+            <option value="8" selected>8 ⭐</option>
+            <option value="7">7 ⭐</option>
+            <option value="6">6 ⭐</option>
+            <option value="5">5 ⭐</option>
+          </select>
+          <button onclick="addAnime()">Adicionar</button>
+        </div>
+
+        <div class="anime-list" id="watched-list">
+          <div class="empty-list">Nenhum anime adicionado ainda.</div>
+        </div>
+      </div>
+
+      <!-- Recomendações -->
+      <div class="card">
+        <div class="section-title">✨ Recomendações</div>
+        <button onclick="getRecommendations()">Recomendar para mim</button>
+
+        <div class="recommend-list" id="recommend-list">
+          <div class="recommend-placeholder">
+            Cadastre um usuário, adicione animes que você já assistiu e clique em "Recomendar".
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /col-right -->
+  </div><!-- /layout -->
+
+  <script>
+    // ── estado ───────────────────────────────────
+    let currentUser    = null;
+    let watchedAnimes  = []; // { animeId, name, genres, rating }
+    let selectedAnime  = null;
+    let searchTimer    = null;
+    let searchResults  = []; // cache da última busca
+
+    // ── TREINO ───────────────────────────────────
+    const lossData = [], accData = [], labels = [];
+    const MOVING_AVG = 10;
+    const movingAvg = (arr) => arr.map((_, i) => {
+      const s = arr.slice(Math.max(0, i - MOVING_AVG + 1), i + 1);
+      return s.reduce((a, v) => a + v, 0) / s.length;
+    });
+
+    const chartConfig = (label, color) => ({
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: `${label} (média)`, data: [], borderColor: color, backgroundColor: color + '22', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true },
+          { label, data: [], borderColor: color + '55', borderWidth: 1, pointRadius: 0, tension: 0, fill: false },
+        ]
+      },
+      options: {
+        animation: false,
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#555', maxTicksLimit: 8 }, grid: { color: '#1e1e2e' } },
+          y: { ticks: { color: '#555' }, grid: { color: '#1e1e2e' }, min: 0, max: 1 },
+        },
+      }
+    });
+
+    const lossChart = new Chart(document.getElementById('chart-loss'), chartConfig('Loss', '#f87171'));
+    const accChart  = new Chart(document.getElementById('chart-acc'),  chartConfig('Accuracy', '#34d399'));
+
+    function updateCharts(data) {
+      labels.push(`B${data.batch}E${data.epoch}`);
+      lossData.push(data.loss);
+      accData.push(data.acc);
+      lossChart.data.datasets[0].data = movingAvg(lossData);
+      lossChart.data.datasets[1].data = lossData.slice();
+      accChart.data.datasets[0].data  = movingAvg(accData);
+      accChart.data.datasets[1].data  = accData.slice();
+      lossChart.update();
+      accChart.update();
+      document.getElementById('val-loss').textContent  = data.loss.toFixed(4);
+      document.getElementById('val-acc').textContent   = (data.acc * 100).toFixed(1) + '%';
+      document.getElementById('val-batch').textContent = `${data.batch}/${data.totalBatches}`;
+      document.getElementById('val-epoch').textContent = data.epoch;
+    }
+
+    function startTraining() {
+      const btn = document.getElementById('btn-start');
+      const status = document.getElementById('status');
+      btn.disabled = true;
+      status.textContent = 'Conectando...';
+      status.className = '';
+
+      const es = new EventSource('/training/progress');
+      es.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.done) {
+          status.textContent = 'Treino concluído!';
+          status.className = 'done';
+          btn.disabled = false;
+          es.close();
+          return;
+        }
+        status.textContent = `Treinando — Batch ${data.batch}/${data.totalBatches}`;
+        status.className = 'running';
+        updateCharts(data);
+      };
+      es.onerror = () => {
+        status.textContent = 'Erro na conexão.';
+        status.className = '';
+        btn.disabled = false;
+      };
+
+      fetch('/training/start', { method: 'POST' });
+    }
+
+    // ── USUÁRIO ──────────────────────────────────
+    async function createUser() {
+      const name = document.getElementById('input-name').value.trim();
+      if (!name) return;
+
+      const res = await fetch('/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const user = await res.json();
+
+      currentUser = user;
+      document.getElementById('user-avatar').textContent = user.name[0].toUpperCase();
+      document.getElementById('user-name').textContent   = user.name;
+      document.getElementById('user-id').textContent     = `ID: ${user.id}`;
+      document.getElementById('user-info').classList.add('visible');
+      document.getElementById('input-name').value = '';
+    }
+
+    // ── BUSCA DE ANIMES ──────────────────────────
+    function onSearchInput(value) {
+      selectedAnime = null;
+      clearTimeout(searchTimer);
+      if (value.length < 2) { closeDropdown(); return; }
+      searchTimer = setTimeout(() => searchAnime(value), 350);
+    }
+
+    async function searchAnime(query) {
+      const res = await fetch(`/animes?search=${encodeURIComponent(query)}`);
+      searchResults = await res.json();
+
+      const dropdown = document.getElementById('search-dropdown');
+      if (!searchResults.length) { closeDropdown(); return; }
+
+      dropdown.innerHTML = searchResults.map((a, i) => `
+        <div class="search-item" data-idx="${i}">
+          <div>${escHtml(a.name)}</div>
+          <div class="search-item-genre">${(a.genres || []).slice(0, 4).join(', ') || '—'}</div>
+        </div>
+      `).join('');
+
+      dropdown.querySelectorAll('.search-item').forEach(el => {
+        el.addEventListener('mousedown', (e) => {
+          e.preventDefault(); // evita que o input perca o foco antes do click
+          const a = searchResults[Number(el.dataset.idx)];
+          selectedAnime = { animeId: a.id, name: a.name, genres: a.genres };
+          document.getElementById('input-anime').value = a.name;
+          closeDropdown();
+        });
+      });
+
+      dropdown.classList.add('open');
+    }
+
+    function closeDropdown() {
+      document.getElementById('search-dropdown').classList.remove('open');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-wrapper')) closeDropdown();
+    });
+
+    // ── ANIMES ASSISTIDOS ─────────────────────────
+    function addAnime() {
+      if (!currentUser) { alert('Cadastre um usuário primeiro.'); return; }
+      if (!selectedAnime) { alert('Selecione um anime da lista de busca.'); return; }
+
+      const rating = Number(document.getElementById('input-rating').value);
+      if (watchedAnimes.find(a => a.animeId === selectedAnime.animeId)) {
+        alert('Anime já adicionado.'); return;
+      }
+
+      watchedAnimes.push({ ...selectedAnime, rating });
+      document.getElementById('input-anime').value = '';
+      selectedAnime = null;
+      renderWatchedList();
+    }
+
+    function removeAnime(animeId) {
+      watchedAnimes = watchedAnimes.filter(a => a.animeId !== animeId);
+      renderWatchedList();
+    }
+
+    function renderWatchedList() {
+      const list = document.getElementById('watched-list');
+      if (watchedAnimes.length === 0) {
+        list.innerHTML = '<div class="empty-list">Nenhum anime adicionado ainda.</div>';
+        return;
+      }
+      list.innerHTML = watchedAnimes.map(a => `
+        <div class="anime-item">
+          <div class="anime-item-name">${escHtml(a.name)}</div>
+          <div class="anime-item-genre">${(a.genres || []).slice(0, 3).join(', ') || '—'}</div>
+          <div class="anime-item-rating">${a.rating} ⭐</div>
+          <button class="danger" onclick="removeAnime(${a.animeId})">✕</button>
+        </div>
+      `).join('');
+    }
+
+    // ── RECOMENDAÇÕES ────────────────────────────
+    async function getRecommendations() {
+      if (!currentUser) { alert('Cadastre um usuário primeiro.'); return; }
+      if (watchedAnimes.length === 0) { alert('Adicione pelo menos um anime que você assistiu.'); return; }
+
+      const list = document.getElementById('recommend-list');
+      list.innerHTML = '<div class="loading">⏳ Calculando recomendações...</div>';
+
+      try {
+        const res = await fetch('/recommendations/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ watchedAnimes: watchedAnimes.map(a => ({ animeId: a.animeId, rating: a.rating })) }),
+        });
+        const results = await res.json();
+
+        if (!results.length) {
+          list.innerHTML = '<div class="recommend-placeholder">Nenhuma recomendação encontrada. Adicione mais animes ao seu histórico.</div>';
+          return;
+        }
+
+        list.innerHTML = results.map((a, i) => `
+          <div class="recommend-item">
+            <div class="rec-rank">#${i + 1}</div>
+            <div style="flex:1">
+              <div class="rec-name">${escHtml(a.name)}</div>
+              <div class="rec-genre">${(a.genres || []).slice(0, 4).join(', ') || '—'} ${a.type ? '· ' + escHtml(a.type) : ''}</div>
+            </div>
+            ${a.rating ? `<div class="rec-rating">⭐ ${a.rating.toFixed(1)}</div>` : ''}
+            <div class="rec-score">${(a.score * 100).toFixed(1)}%</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        list.innerHTML = '<div class="recommend-placeholder">Erro ao obter recomendações. O modelo foi treinado?</div>';
+      }
+    }
+
+    // ── util ──────────────────────────────────────
+    function escHtml(str) {
+      return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/shared/infrastructure/database/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Anime {
+  id        Int           @id
+  name      String
+  genres    String[]
+  type      String?
+  episodes  Int?
+  rating    Float?
+  members   Int?
+  vector    Float[]
+  clusterId Int?
+  cluster   AnimeCluster? @relation(fields: [clusterId], references: [id])
+  ratings   Rating[]
+}
+
+model AnimeCluster {
+  id       Int     @id
+  centroid Float[]
+  animes   Anime[]
+}
+
+model ClusterModel {
+  id          Int      @id @default(autoincrement())
+  modelJson   Json
+  weights     Bytes
+  numClusters Int
+  trainedAt   DateTime @default(now())
+}
+
+model User {
+  id   Int    @id // mesmo user_id do rating.csv
+  name String // gerado via faker no seed
+
+  ratings Rating[]
+}
+
+model Rating {
+  userId  Int
+  animeId Int
+  rating  Int
+
+  user  User  @relation(fields: [userId], references: [id])
+  anime Anime @relation(fields: [animeId], references: [id])
+
+  @@id([userId, animeId])
+}
+
+model TrainedModel {
+  id        Int      @id @default(autoincrement())
+  modelJson Json
+  weights   Bytes
+  trainedAt DateTime @default(now())
+}
+
+model ModelContext {
+  id          Int      @id @default(autoincrement())
+  genresIndex Json // { "Action": 0, "Comedy": 1, ... }
+  typesIndex  Json // { "TV": 0, "Movie": 1, ... }
+  minRating   Float
+  maxRating   Float
+  minEpisodes Float
+  maxEpisodes Float
+  createdAt   DateTime @default(now())
+}
